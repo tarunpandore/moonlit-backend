@@ -120,13 +120,19 @@ export async function createProduct(req, res) {
     sizes = [],
     seller = "MoonLit",
     categorySlug,
-    audience = "unisex",
+    roomType = "desk",
+    audience,
+    wattage = "12W",
+    colorTemp = "2700K Warm",
+    material = "Anodized Aluminum & Opal Glass",
+    dimensions = "24 x 14 x 38 cm",
     pricePaise,
     stock = 0,
   } = req.body || {};
 
   const imageList = Array.isArray(images) && images.length > 0 ? images : imageUrl ? [imageUrl] : [];
   const primaryImage = imageUrl || imageList[0] || "";
+  const resolvedRoom = roomType || audience || "desk";
 
   if (!title || !primaryImage || !categorySlug || typeof pricePaise !== "number" || pricePaise < 0) {
     return res.status(400).json({
@@ -145,7 +151,12 @@ export async function createProduct(req, res) {
       sizes: Array.isArray(sizes) ? sizes : [],
       seller,
       category_slug: categorySlug,
-      audience,
+      audience: resolvedRoom,
+      room_type: resolvedRoom,
+      wattage,
+      color_temp: colorTemp,
+      material,
+      dimensions,
       price_paise: pricePaise,
       stock,
     })
@@ -157,8 +168,22 @@ export async function createProduct(req, res) {
 }
 
 export async function updateProduct(req, res) {
-  const { title, description, imageUrl, images, varieties, sizes, pricePaise, stock, isActive } =
-    req.body || {};
+  const {
+    title,
+    description,
+    imageUrl,
+    images,
+    varieties,
+    sizes,
+    roomType,
+    wattage,
+    colorTemp,
+    material,
+    dimensions,
+    pricePaise,
+    stock,
+    isActive,
+  } = req.body || {};
   const { data, error } = await getAdminClient()
     .from("products")
     .update({
@@ -168,6 +193,11 @@ export async function updateProduct(req, res) {
       ...(images !== undefined ? { images } : {}),
       ...(varieties !== undefined ? { varieties } : {}),
       ...(sizes !== undefined ? { sizes } : {}),
+      ...(roomType !== undefined ? { room_type: roomType, audience: roomType } : {}),
+      ...(wattage !== undefined ? { wattage } : {}),
+      ...(colorTemp !== undefined ? { color_temp: colorTemp } : {}),
+      ...(material !== undefined ? { material } : {}),
+      ...(dimensions !== undefined ? { dimensions } : {}),
       ...(pricePaise !== undefined ? { price_paise: pricePaise } : {}),
       ...(stock !== undefined ? { stock } : {}),
       ...(isActive !== undefined ? { is_active: isActive } : {}),

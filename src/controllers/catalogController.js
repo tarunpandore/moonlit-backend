@@ -10,7 +10,15 @@ export async function listCategories(_req, res) {
 }
 
 export async function listProducts(req, res) {
-  const { category, audience, q, sort = "newest", page = "1", limit = "20" } = req.query;
+  const {
+    category,
+    audience,
+    roomType,
+    q,
+    sort = "newest",
+    page = "1",
+    limit = "20",
+  } = req.query;
   const pageNum = Math.max(1, Number.parseInt(page, 10) || 1);
   const limitNum = Math.min(50, Math.max(1, Number.parseInt(limit, 10) || 20));
   const from = (pageNum - 1) * limitNum;
@@ -22,7 +30,7 @@ export async function listProducts(req, res) {
     .eq("is_active", true);
 
   if (category) query = query.eq("category_slug", category);
-  if (audience) query = query.eq("audience", audience);
+  if (roomType || audience) query = query.eq("room_type", roomType || audience);
   if (q) query = query.ilike("title", `%${q}%`);
 
   if (sort === "price_asc") query = query.order("price_paise", { ascending: true });

@@ -1,4 +1,14 @@
-const ALLOWED_SIZES = new Set(["XS", "S", "M", "L", "XL", "XXL", "ONE_SIZE"]);
+const ALLOWED_SIZES = new Set([
+  "Compact",
+  "Standard",
+  "Tall",
+  "3-Module",
+  "5-Module",
+  "One Size",
+  "S",
+  "M",
+  "L",
+]);
 
 export async function getCart(req, res) {
   const { data, error } = await req.supabase
