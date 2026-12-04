@@ -98,6 +98,18 @@ export async function updateCartItem(req, res) {
     return res.json({ deleted: true });
   }
 
+  const { data: product } = await req.supabase
+    .from("products")
+    .select("stock")
+    .eq("id", req.params.productId)
+    .eq("is_active", true)
+    .maybeSingle();
+
+  if (!product) return res.status(404).json({ error: "Product not found" });
+  if (quantity > product.stock) {
+    return res.status(409).json({ error: `Only ${product.stock} in stock` });
+  }
+
   const { data, error } = await req.supabase
     .from("cart_items")
     .update({ quantity, updated_at: new Date().toISOString() })
