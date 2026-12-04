@@ -8,6 +8,8 @@ const router = Router();
 router.use(requireAuth, requireAdmin);
 
 router.get("/analytics", asyncHandler(admin.getAnalytics));
+router.get("/users", asyncHandler(admin.listAllUsers));
+router.get("/products", asyncHandler(admin.listAllProducts));
 router.post("/products/upload-url", asyncHandler(admin.createUploadUrl));
 router.post("/products", asyncHandler(admin.createProduct));
 router.patch("/products/:id", validateUuidParam("id"), asyncHandler(admin.updateProduct));

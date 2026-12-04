@@ -1,29 +1,90 @@
 import crypto from "node:crypto";
 import { getAdminClient } from "../config/supabase.js";
 
+function buildDailySeries(orders, users, days = 7) {
+  const buckets = new Map();
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date();
+    d.setUTCHours(0, 0, 0, 0);
+    d.setUTCDate(d.getUTCDate() - i);
+    const key = d.toISOString().slice(0, 10);
+    buckets.set(key, { date: key, orders: 0, salesPaise: 0, users: 0 });
+  }
+
+  for (const o of orders) {
+    const key = String(o.created_at || "").slice(0, 10);
+    const b = buckets.get(key);
+    if (b && o.status !== "CANCELLED") {
+      b.orders += 1;
+      b.salesPaise += o.total_paise || 0;
+    }
+  }
+
+  for (const u of users) {
+    const key = String(u.created_at || "").slice(0, 10);
+    const b = buckets.get(key);
+    if (b) b.users += 1;
+  }
+
+  return Array.from(buckets.values());
+}
+
 export async function getAnalytics(_req, res) {
   const admin = getAdminClient();
-  const [{ data: orders, error: oErr }, { data: lowStock, error: pErr }] =
-    await Promise.all([
-      admin.from("orders").select("status, total_paise"),
-      admin.from("products").select("id, title, stock").lt("stock", 5).eq("is_active", true),
-    ]);
+  const [
+    { data: orders, error: oErr },
+    { data: lowStock, error: pErr },
+    { data: users, error: uErr },
+  ] = await Promise.all([
+    admin.from("orders").select("status, total_paise, created_at"),
+    admin.from("products").select("id, title, stock").lt("stock", 5).eq("is_active", true),
+    admin.from("profiles").select("id, created_at"),
+  ]);
 
   if (oErr) return res.status(400).json({ error: oErr.message });
   if (pErr) return res.status(400).json({ error: pErr.message });
+  if (uErr) return res.status(400).json({ error: uErr.message });
 
   const allOrders = orders || [];
+  const allUsers = users || [];
   const paidOrders = allOrders.filter((o) =>
     ["PAID", "PACKED", "SHIPPED", "DELIVERED"].includes(o.status)
   );
+  const activeOrders = allOrders.filter((o) => o.status !== "CANCELLED");
+
   const revenuePaise = paidOrders.reduce((sum, o) => sum + o.total_paise, 0);
+  const estimatedSalesPaise = activeOrders.reduce((sum, o) => sum + o.total_paise, 0);
 
   return res.json({
+    totalUsers: allUsers.length,
     totalOrders: allOrders.length,
     paidOrders: paidOrders.length,
+    pendingOrders: allOrders.filter((o) => o.status === "PENDING").length,
     revenuePaise,
+    estimatedSalesPaise,
     lowStockProducts: lowStock || [],
+    dailySeries: buildDailySeries(allOrders, allUsers, 7),
   });
+}
+
+export async function listAllProducts(_req, res) {
+  const { data, error } = await getAdminClient()
+    .from("products")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (error) return res.status(400).json({ error: error.message });
+  return res.json({ products: data || [] });
+}
+
+export async function listAllUsers(_req, res) {
+  const { data, error } = await getAdminClient()
+    .from("profiles")
+    .select("id, username, phone_number, role, created_at")
+    .order("created_at", { ascending: false });
+
+  if (error) return res.status(400).json({ error: error.message });
+  return res.json({ users: data || [] });
 }
 
 export async function createUploadUrl(req, res) {
@@ -54,6 +115,9 @@ export async function createProduct(req, res) {
     title,
     description = "",
     imageUrl,
+    images = [],
+    varieties = [],
+    sizes = [],
     seller = "MoonLit",
     categorySlug,
     audience = "unisex",
@@ -61,9 +125,12 @@ export async function createProduct(req, res) {
     stock = 0,
   } = req.body || {};
 
-  if (!title || !imageUrl || !categorySlug || typeof pricePaise !== "number" || pricePaise < 0) {
+  const imageList = Array.isArray(images) && images.length > 0 ? images : imageUrl ? [imageUrl] : [];
+  const primaryImage = imageUrl || imageList[0] || "";
+
+  if (!title || !primaryImage || !categorySlug || typeof pricePaise !== "number" || pricePaise < 0) {
     return res.status(400).json({
-      error: "title, imageUrl, categorySlug, and non-negative numeric pricePaise are required",
+      error: "title, imageUrl/images, categorySlug, and non-negative numeric pricePaise are required",
     });
   }
 
@@ -72,7 +139,10 @@ export async function createProduct(req, res) {
     .insert({
       title,
       description,
-      image_url: imageUrl,
+      image_url: primaryImage,
+      images: imageList,
+      varieties: Array.isArray(varieties) ? varieties : [],
+      sizes: Array.isArray(sizes) ? sizes : [],
       seller,
       category_slug: categorySlug,
       audience,
@@ -87,13 +157,17 @@ export async function createProduct(req, res) {
 }
 
 export async function updateProduct(req, res) {
-  const { title, description, imageUrl, pricePaise, stock, isActive } = req.body || {};
+  const { title, description, imageUrl, images, varieties, sizes, pricePaise, stock, isActive } =
+    req.body || {};
   const { data, error } = await getAdminClient()
     .from("products")
     .update({
       ...(title !== undefined ? { title } : {}),
       ...(description !== undefined ? { description } : {}),
       ...(imageUrl !== undefined ? { image_url: imageUrl } : {}),
+      ...(images !== undefined ? { images } : {}),
+      ...(varieties !== undefined ? { varieties } : {}),
+      ...(sizes !== undefined ? { sizes } : {}),
       ...(pricePaise !== undefined ? { price_paise: pricePaise } : {}),
       ...(stock !== undefined ? { stock } : {}),
       ...(isActive !== undefined ? { is_active: isActive } : {}),
