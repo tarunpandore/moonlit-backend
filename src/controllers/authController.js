@@ -37,6 +37,44 @@ export async function login(req, res) {
   return res.json({ user: data.user, session: data.session });
 }
 
+export async function googleLogin(req, res) {
+  const { idToken, accessToken } = req.body || {};
+  if (!idToken) {
+    return res.status(400).json({ error: "Google idToken is required" });
+  }
+
+  const { data, error } = await getAnonClient().auth.signInWithIdToken({
+    provider: "google",
+    token: idToken,
+    ...(accessToken ? { access_token: accessToken } : {}),
+  });
+  if (error) return res.status(401).json({ error: error.message });
+
+  if (data.user) {
+    const admin = getAdminClient();
+    const { data: existing } = await admin
+      .from("profiles")
+      .select("id")
+      .eq("id", data.user.id)
+      .maybeSingle();
+
+    if (!existing) {
+      const meta = data.user.user_metadata || {};
+      const fallbackName =
+        meta.full_name ||
+        meta.name ||
+        (data.user.email ? data.user.email.split("@")[0] : "MoonLit User");
+      await admin.from("profiles").insert({
+        id: data.user.id,
+        username: fallbackName,
+        role: "customer",
+      });
+    }
+  }
+
+  return res.json({ user: data.user, session: data.session });
+}
+
 export async function refresh(req, res) {
   const { refreshToken } = req.body || {};
   if (!refreshToken) {

@@ -9,6 +9,7 @@ router.use(authLimiter);
 
 router.post("/register", asyncHandler(auth.register));
 router.post("/login", asyncHandler(auth.login));
+router.post("/google", asyncHandler(auth.googleLogin));
 router.post("/refresh", asyncHandler(auth.refresh));
 router.post("/logout", requireAuth, asyncHandler(auth.logout));
 router.post("/forgot-password", asyncHandler(auth.forgotPassword));
